@@ -40,17 +40,11 @@ export async function POST(req: NextRequest) {
       prompt.length > MAX_PROMPT_CHARS ||
       variation.length > MAX_VARIATION_CHARS
     ) {
-      return NextResponse.json(
-        { error: "Field too long" },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "Field too long" }, { status: 400 });
     }
 
     if (audio.size === 0) {
-      return NextResponse.json(
-        { error: "Empty audio file" },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "Empty audio file" }, { status: 400 });
     }
 
     if (audio.size > MAX_BYTES) {
@@ -116,9 +110,7 @@ export async function POST(req: NextRequest) {
     if (dbError) {
       console.error("DB insert error:", dbError);
       // Try to clean up the uploaded file
-      await supabaseAdmin.storage
-        .from("raw-contributions")
-        .remove([rawPath]);
+      await supabaseAdmin.storage.from("raw-contributions").remove([rawPath]);
       return NextResponse.json(
         { error: "Failed to save sample metadata" },
         { status: 500 },
@@ -128,7 +120,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ sample_id: data.id, status: "pending" });
   } catch (err) {
     console.error("Upload route error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
   }
 }
 
