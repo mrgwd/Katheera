@@ -1,170 +1,181 @@
-  <div align="center"> <img width="36" height="36" alt="image"  src="https://raw.githubusercontent.com/mrgwd/i18n-boost/main/src/images/icon.webp"> <h1>Katheera: AI Sebha</h1> </div>
+<div align="center">
+  <img width="72" height="72" alt="Katheera logo" src="apps/web/public/logo.png">
+  <h1>Katheera: AI Sebha</h1>
+  <p>Say your azkar. Katheera counts them, on your device.</p>
+  <p>
+    <a href="https://katheera.mohamedramadan.dev">Web app</a> ·
+    <a href="https://chromewebstore.google.com/detail/hajkcolmlblliodncplnekfjaonccifl">Chrome extension</a> ·
+    <a href="https://katheera.mohamedramadan.dev/privacy">Privacy</a>
+  </p>
+</div>
 
-Katheera is a browser extension and web app that automatically detects and counts your azkar as you say them. no tapping, no clicking, no interruptions to your worship.
+Katheera (كثيرا) is a Chrome extension and web app that listens to your
+microphone and counts your azkar as you say them: no tapping, no clicking, no
+interruptions to your worship.
 
 ## Features
 
-- 🎙️ **Truly hands-free**: just speak your azkar naturally
+- 🎙️ **Hands-free**: just say your azkar naturally
 - 🔒 **On-device AI**: your voice never leaves your browser
-- ⚡ **Lightweight**: ~5 MB model, no heavy downloads
-- 📴 **Offline**: model runs locally after first load
-- 🔢 **Auto-counts**: detects سبحان الله، الحمد لله, and more (growing list)
-- 📅 **Daily reset**: counts reset each day automatically
+- 📴 **Offline**: the model runs locally after the first load (~3 MB download)
+- 🔢 **Auto-counts** سبحان الله · الحمد لله · الله أكبر (more coming)
+- 📅 **Daily reset**: counts start fresh every day
+- 🌍 **English and Arabic** interface, with full right-to-left support
 
-## How It Works
+## How it works
 
-Katheera uses a custom AI model trained specifically on Arabic zikr phrases. The model runs entirely inside your browser using WebAssembly — no server, no cloud, no subscriptions.
+A small keyword-spotting model, trained on Arabic zikr phrases, runs inside
+your browser with WebAssembly. Every 250 ms it looks at the last second of
+audio and decides whether you just said a zikr. No server, no cloud, no
+subscription.
 
-## What "Katheera" means?
+## What "Katheera" means
 
-The name comes from a pattern found throughout the Quran — wherever Allah ﷻ mentions remembrance (zikr), it is almost always paired with the word **كثيرا** (katheera — _a lot_):
+The name comes from a pattern found throughout the Quran: wherever Allah ﷻ
+mentions remembrance (zikr), it is almost always paired with the word
+**كثيرا** (katheera, _a lot_):
 
 > يَا أَيُّهَا الَّذِينَ آمَنُوا اذْكُرُوا اللَّهَ ذِكْرًا كَثِيرًا
 >
 > وَالذَّاكِرِينَ اللَّهَ كَثِيرًا وَالذَّاكِرَاتِ
 
-### The Journey to On-Device AI
+## The journey to on-device AI
 
-The detection engine went through several iterations before landing on the current approach:
+| Approach                  | Verdict          | Reason                                                                         |
+| ------------------------- | ---------------- | ------------------------------------------------------------------------------ |
+| Web Speech API            | ❌ Dropped       | Chrome/Edge only; needs internet; sends audio to a server; stops on tab switch |
+| Google Speech-to-Text     | ❌ Dropped       | Paid service, against the spirit of the app                                    |
+| Pre-trained Vosk model    | ❌ Dropped       | Hundreds of MB; scored 40/100 vs. the Web Speech API's 89/100                  |
+| Custom Edge Impulse model | ✅ Shipped today | Small, offline, private, free, works in any modern browser                     |
+| Next-generation model     | 🚧 In progress   | Aims to handle new voices, fast recitation and more azkar                      |
 
-| Approach                  | Verdict       | Reason                                                                |
-| ------------------------- | ------------- | --------------------------------------------------------------------- |
-| Web Speech API            | ❌ Dropped    | Chrome/Edge only; needs internet; breaks on tab switch / screen lock  |
-| Google Speech-to-Text     | ❌ Dropped    | Paid service — goes against the spirit of the app                     |
-| Pre-trained Vosk model    | ❌ Dropped    | 100s of MB; scored only 40/100 vs Web Speech API's 89/100 accuracy    |
-| Custom Edge Impulse model | ✅ **Chosen** | ~5 MB, accurate, offline-capable, private, free, works on all devices |
+## The model and its data
 
-The custom model is trained with diverse samples (varying distance, tone, mic hardware) and achieves accuracy comparable to the Web Speech API while working entirely offline.
+The next model is being trained now and will be published with a **model card**
+that lists every data source and its licence. It will be trained only on:
+
+- recordings from volunteers who agreed to it (you can [contribute yours](https://katheera.mohamedramadan.dev/contribute)),
+- openly licensed datasets, and
+- synthetic speech whose terms allow training models.
 
 ## Architecture
 
-### Chrome
+**Chrome extension**
 
 ```
 Popup (index.html)
-  │  sendMessage({action:"startMic"})
+  │  sendMessage({action: "startMic"})
   ▼
-background.js  (Service Worker)
+background.js  (service worker: idle / starting / active / error)
   │  chrome.offscreen.createDocument()
   ▼
-offscreen.html  (hidden DOM page — AudioContext, getUserMedia)
-  │  captures mic → resamples audio → postMessage to iframe
+offscreen.html (microphone → AudioWorklet → resample to 16 kHz → normalize)
+  │  postMessage(audio window)
   ▼
-sandbox.html  (sandboxed iframe — relaxed CSP for WASM)
-  │  loads Edge Impulse WASM model → runs classifier
-  │  postMessage results back
+sandbox.html   (sandboxed iframe, relaxed CSP for WASM: runs the classifier)
+  │  postMessage(scores)
   ▼
-offscreen.ts  → background.js  → storage + badge
+offscreen → background.js → chrome.storage + badge
   ▼
-Popup  (subscribes to storage changes, updates UI)
+Popup (subscribes to storage changes and re-renders the counts)
 ```
 
-## Tech Stack
+**Web app** (`/app`): the same pipeline on the page itself, with counts in
+`localStorage` and the model cached by a service worker for offline use.
 
-### Extension
+Both use one detection policy (thresholds and cooldowns) from
+`packages/audio-processing`, so they count the same way.
 
-- **Vite** + **React** + **TypeScript**
-- **Tailwind CSS** + **shadcn/ui**
-- **TanStack Router** (hash history for extension popups)
-- **Edge Impulse** WASM model (~5 MB)
-- **webextension-polyfill** for cross-browser API compatibility
+## Tech stack
 
-### Web App
+- **Extension:** Vite, React 19, TypeScript, TanStack Router (hash history), Chrome MV3 offscreen + sandbox pages
+- **Web app:** Next.js 16 (App Router), next-intl, deployed at [katheera.mohamedramadan.dev](https://katheera.mohamedramadan.dev)
+- **Shared:** Tailwind CSS v4, shadcn-style components, Edge Impulse WASM model
+- **Monorepo:** Turborepo + pnpm workspaces
 
-- **Next.js** (deployed at [katheera.mohamedramadan.dev](https://katheera.mohamedramadan.dev))
-- Same design system and shared packages via monorepo
-
-### Monorepo
-
-Built with **Turborepo**. Shared packages include:
-
-- `@workspace/model` — Edge Impulse types and model assets
-- `@workspace/audio-processing` — resampling, classifier utilities
-- `@workspace/azkar` — azkar definitions and helpers
-- `@workspace/ui` — shared React components
-- `@workspace/lib` — storage utilities (daily reset, count sync)
-
-## Project Structure
+## Project structure
 
 ```
 apps/
-  extension/          # Chrome/Firefox browser extension
-  web/                # Next.js landing page & privacy policy
+  extension/          # Chrome extension
+  web/                # Next.js: landing page, web counter (/app), voice contributions (/contribute), privacy
 packages/
-  model/              # Edge Impulse WASM model + types
-  audio-processing/   # Audio resampling & inference utilities
-  azkar/              # Azkar constants & helpers
-  ui/                 # Shared UI components
-  lib/                # Shared storage & logic
+  model/              # Edge Impulse WASM model + loader
+  audio-processing/   # resampling, normalization, detection policy
+  azkar/              # azkar list, labels and texts
+  i18n/               # English and Arabic messages
+  lib/                # storage (daily counts) and settings
+  ui/                 # shared React components
+  styles/             # Tailwind theme
 ```
 
-## Getting Started
+## Getting started
 
-### Prerequisites
-
-- Node.js 20+
-- pnpm
-
-### Install dependencies
+Requires Node.js 20+ and pnpm 9.
 
 ```bash
 pnpm install
 ```
 
-### Build the extension
+**Extension**
 
 ```bash
-# Chrome (default)
 pnpm --filter extension build:chrome
-
-# Firefox
-pnpm --filter extension build:firefox
-
-# Both
-pnpm --filter extension build
 ```
 
-Build output is placed in `apps/extension/build/chrome/` and `apps/extension/build/firefox/`.
+Then open `chrome://extensions`, enable **Developer mode**, click **Load
+unpacked** and choose `apps/extension/build/`.
 
-### Load in Chrome
+**Web app**
 
-1. Go to `chrome://extensions`
-2. Enable **Developer mode**
-3. Click **Load unpacked** → select `apps/extension/build/chrome/`
+```bash
+pnpm --filter web dev
+```
 
-### Load in Firefox
+The counter works without any setup. The voice-contribution pages need the
+variables in `apps/web/.env.example` (copy it to `apps/web/.env`).
 
-1. Go to `about:debugging#/runtime/this-firefox`
-2. Click **Load Temporary Add-on** → select any file inside `apps/extension/build/firefox/`
+## Supported azkar
 
-## Supported Azkar
-
-| Zikr       | Status       |
-| ---------- | ------------ |
-| سبحان الله | ✅ Supported |
-| الحمد لله  | ✅ Supported |
-| الله أكبر  | ✅ Supported |
-
-More azkar are planned. The model is retrained and improved continuously.
+| Zikr                     | Status        |
+| ------------------------ | ------------- |
+| سبحان الله               | ✅ Supported  |
+| الحمد لله                | ✅ Supported  |
+| الله أكبر                | ✅ Supported  |
+| أستغفر الله              | 🚧 Next model |
+| لا إله إلا الله          | 🚧 Next model |
+| لا حول ولا قوة إلا بالله | 🚧 Next model |
+| الصلاة على النبي ﷺ       | 🚧 Next model |
 
 ## Privacy
 
-Your voice is processed entirely on your device. No audio is sent to any server. No account required. No ads. No tracking.
+The counter processes your voice entirely on your device. No audio or counts
+are sent anywhere. No account, no ads, no tracking.
 
-Read the full [Privacy Policy](https://katheera.mohamedramadan.dev/privacy).
+The separate [contribute](https://katheera.mohamedramadan.dev/contribute) page
+is the only place that uploads audio: voice samples you choose to record, with
+your consent, to help train the model.
+
+Read the full [privacy policy](https://katheera.mohamedramadan.dev/privacy).
 
 ## Roadmap
 
-- [x] Complete الله أكبر detection
-- [ ] Add لا إله إلا الله and لا حول ولا قوة إلا بالله
-- [ ] Firefox stable release
+- [x] سبحان الله, الحمد لله and الله أكبر
+- [ ] Next-generation model: more azkar, better on new voices and fast recitation
+- [ ] Publish the model with a model card
 - [ ] Session history and statistics
 - [ ] Customizable daily targets
+- [ ] Mobile
 
 ## Contributing
 
-This project is currently in early development. If you want to contribute azkar audio samples (to improve model accuracy) or have feedback, reach out via the website.
+The most helpful thing right now is your voice: record a few azkar on the
+[contribute](https://katheera.mohamedramadan.dev/contribute) page. Feedback and
+issues are welcome too.
 
 ## License
 
-Personal project by [Mohamed Ramadan](https://mohamedramadan.dev). All rights reserved.
+Apache-2.0 is planned for the code and the model. Until a `LICENSE` file is
+added, all rights are reserved.
+
+Made by [Mohamed Ramadan](https://mohamedramadan.dev).
